@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disaster Response Control</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--line:#334155;--txt:#e2e8f0;--mut:#94a3b8;
+        --crit:#dc2626;--high:#ea580c;--med:#ca8a04;--low:#16a34a;--acc:#3b82f6}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+  header{display:flex;align-items:center;gap:16px;padding:12px 20px;background:#020617;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  header h1{font-size:18px;margin:0}
+  nav{display:flex;gap:6px;flex-wrap:wrap}
+  nav button{background:transparent;color:var(--mut);border:1px solid var(--line);padding:7px 14px;border-radius:8px;cursor:pointer;font:inherit}
+  nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  main{padding:20px;max-width:1300px;margin:auto}
+  .tab{display:none}.tab.on{display:block}
+  .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .stat b{display:block;font-size:30px}
+  .stat span{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+  h2{font-size:15px;margin:0 0 12px}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase}
+  .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;color:#fff}
+  .CRITICAL{background:var(--crit)}.HIGH{background:var(--high)}.MEDIUM{background:var(--med)}.LOW{background:var(--low)}
+  .st{background:#475569}.st.DISPATCHED{background:#2563eb}.st.RESOLVED{background:#15803d}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0;color:var(--mut);font-size:12px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+  form{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  label{display:flex;flex-direction:column;gap:4px;color:var(--mut);font-size:12px}
+  input,select,textarea{background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
+  .chk{flex-direction:row;align-items:center;gap:8px;color:var(--txt)}
+  .chk input{width:auto}
+  .full{grid-column:1/-1}
+  .btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit}
+  .btn.red{background:var(--crit)}.btn.green{background:#15803d}.btn.gray{background:#475569}
+  .btn.sm{padding:4px 10px;font-size:12px}
+  .bar{height:8px;background:#0f172a;border-radius:6px;overflow:hidden;min-width:90px}
+  .bar i{display:block;height:100%;background:var(--low)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  .two{display:grid;gap:14px;grid-template-columns:1fr 1fr}
+  @media(max-width:900px){.two{grid-template-columns:1fr}}
+  #toast{position:fixed;right:16px;bottom:16px;background:#020617;border:1px solid var(--line);padding:12px 16px;border-radius:10px;display:none;max-width:320px}
+  .mut{color:var(--mut)}
+
+/* ===== COMMAND CENTER REDESIGN ===== */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+:root{
+  --bg:#080f1d;--card:#111c2e;--line:#24334a;--txt:#e8eef8;--mut:#91a2ba;
+  --crit:#fb4d5b;--high:#ff8a3d;--med:#e8b84d;--low:#32c58a;--acc:#4c8dff;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:
+    radial-gradient(ellipse at 75% 0%,rgba(40,91,160,.13),transparent 34%),
+    var(--bg);
+  color:var(--txt);font-family:'DM Sans',system-ui,sans-serif;
+  font-size:14px;line-height:1.55;
+}
+header{
+  position:fixed;inset:0 auto 0 0;width:252px;z-index:20;
+  display:flex;flex-direction:column;align-items:stretch;gap:28px;
+  padding:27px 18px;background:rgba(10,19,34,.97);
+  border-right:1px solid var(--line);backdrop-filter:blur(16px);
+}
+header h1{
+  font:700 17px/1.25 'Space Grotesk',sans-serif;margin:0;padding:5px 8px 23px;
+  border-bottom:1px solid var(--line);letter-spacing:-.35px;
+}
+header h1:before{
+  content:"";display:inline-block;width:11px;height:11px;margin:0 10px 0 0;
+  border-radius:4px;background:linear-gradient(135deg,#65a4ff,#3677ed);
+  box-shadow:0 0 18px rgba(76,141,255,.7);
+}
+nav{display:flex;flex-direction:column;gap:8px}
+nav button{
+  width:100%;display:flex;align-items:center;text-align:left;gap:12px;
+  padding:12px 13px;border:1px solid transparent;border-radius:11px;
+  background:transparent;color:#9aabc2;cursor:pointer;font:600 13px 'DM Sans',sans-serif;
+  transition:background .2s,border .2s,color .2s,transform .2s;
+}
+nav button:before{content:"";width:7px;height:7px;border-radius:50%;background:#53647c;flex:none}
+nav button:hover{background:#16253b;color:#eaf2ff;transform:translateX(2px)}
+nav button.on{
+  background:linear-gradient(100deg,rgba(57,119,220,.24),rgba(57,119,220,.08));
+  border-color:rgba(76,141,255,.25);color:#eaf2ff;box-shadow:inset 3px 0 #5795ff;
+}
+nav button.on:before{background:#66a0ff;box-shadow:0 0 10px #5795ff}
+header:after{
+  content:"SYSTEM ONLINE  •  LOCAL DEMO";margin-top:auto;padding:13px 9px;
+  border-top:1px solid var(--line);color:#6f86a5;font-size:10px;
+  font-weight:700;letter-spacing:1px;
+}
+main{max-width:none;margin:0 0 0 252px;padding:34px clamp(20px,3vw,48px) 50px}
+.tab{display:none}.tab.on{display:block;animation:fadeIn .25s ease}
+@keyframes fadeIn{from{opacity:.4;transform:translateY(5px)}to{opacity:1;transform:none}}
+.tab:before{
+  display:block;margin:0 0 22px;color:#eaf1fc;font:700 25px 'Space Grotesk',sans-serif;
+  letter-spacing:-.7px;
+}
+#dash:before{content:"Operations overview"}
+#map:before{content:"Disaster monitoring map"}
+#sos:before{content:"Emergency requests & triage"}
+#disp:before{content:"Rescue operations"}
+.tab:after{content:"LIVE OPERATIONS  /  CHENNAI RESPONSE REGION";display:block;
+  color:#7186a3;font-size:10px;font-weight:700;letter-spacing:1.35px;margin-top:24px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}
+.card{
+  background:linear-gradient(145deg,rgba(20,34,55,.98),rgba(15,27,45,.98));
+  border:1px solid #263750;border-radius:15px;padding:19px;
+  box-shadow:0 8px 24px rgba(0,0,0,.12);min-width:0;
+}
+.card h2{font:600 14px 'Space Grotesk',sans-serif;color:#dce7f7;margin:0 0 16px}
+.stat{position:relative;overflow:hidden;min-height:116px}
+.stat:after{content:"";position:absolute;width:72px;height:72px;right:-25px;bottom:-30px;
+  border-radius:50%;background:rgba(76,141,255,.09)}
+.stat b{display:block;font:700 31px 'Space Grotesk',sans-serif;color:#f4f7ff;margin:7px 0 3px}
+.stat span{color:#91a4bf;font-size:10px;text-transform:uppercase;letter-spacing:1px;font-weight:700}
+.stat:nth-child(3) b{color:#ff7a78}
+.stat:nth-child(4) b{color:#67a2ff}
+.stat:nth-child(5) b{color:#4bd29a}
+.stat:nth-child(8) b{color:#e8bd61}
+.two{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
+th,td{text-align:left;padding:12px 10px;border-bottom:1px solid rgba(54,73,99,.55);vertical-align:middle}
+th{color:#8498b5;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:.8px;white-space:nowrap}
+td{color:#d5e0ef}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:rgba(72,120,190,.06)}
+.tag{display:inline-block;padding:4px 9px;border-radius:99px;font-size:10px;letter-spacing:.35px;font-weight:800;color:#fff}
+.CRITICAL{background:rgba(251,77,91,.18);color:#ff8189;border:1px solid rgba(251,77,91,.32)}
+.HIGH{background:rgba(255,138,61,.16);color:#ffad72;border:1px solid rgba(255,138,61,.3)}
+.MEDIUM{background:rgba(232,184,77,.15);color:#f1cc76;border:1px solid rgba(232,184,77,.28)}
+.LOW{background:rgba(50,197,138,.15);color:#68dfae;border:1px solid rgba(50,197,138,.28)}
+.st{background:#34445d;color:#c7d4e6}.st.DISPATCHED{background:rgba(76,141,255,.18);color:#8db8ff}
+.st.RESOLVED{background:rgba(50,197,138,.16);color:#68dfae}
+.legend{display:flex;gap:12px 18px;flex-wrap:wrap;margin:0 0 15px;padding:13px 16px;
+  background:#111c2e;border:1px solid var(--line);border-radius:12px;color:#9aabc2;font-size:11px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+#map-canvas{height:min(68vh,680px)!important;min-height:430px;border-radius:15px!important;
+  border:1px solid #2a3b55!important;overflow:hidden}
+form{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+label{display:flex;flex-direction:column;gap:7px;color:#9aabc2;font-size:11px;font-weight:700}
+input,select,textarea{
+  width:100%;background:#0a1424;color:#e8eef8;border:1px solid #30425c;
+  border-radius:9px;padding:11px 12px;font:13px 'DM Sans',sans-serif;outline:none;
+  transition:border .2s,box-shadow .2s;
+}
+input:focus,select:focus,textarea:focus{border-color:#5795ff;box-shadow:0 0 0 3px rgba(76,141,255,.12)}
+.chk{flex-direction:row;align-items:center;gap:9px;color:#cbd7e8;font-weight:500}
+.chk input{width:auto;accent-color:#5795ff}
+.full{grid-column:1/-1}
+.btn{
+  background:linear-gradient(135deg,#4388fa,#2865d7);color:white;border:0;border-radius:9px;
+  padding:10px 16px;cursor:pointer;font:700 12px 'DM Sans',sans-serif;
+  box-shadow:0 5px 14px rgba(40,101,215,.18);transition:transform .18s,filter .18s;
+}
+.btn:hover{transform:translateY(-1px);filter:brightness(1.12)}
+.btn.red{background:linear-gradient(135deg,#ff626b,#d92e46)}
+.btn.green{background:linear-gradient(135deg,#24b77c,#13875c)}
+.btn.gray{background:#263750;color:#d7e2f1;box-shadow:none;border:1px solid #3a4d68}
+.btn.sm{padding:7px 11px;font-size:11px}
+.bar{height:8px;background:#0a1424;border-radius:20px;overflow:hidden;min-width:90px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#27b77c,#68dfae);border-radius:20px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+#toast{position:fixed;right:24px;bottom:24px;background:#172840;border:1px solid #3d5a7d;
+  color:#eef5ff;padding:14px 18px;border-radius:12px;display:none;max-width:340px;
+  box-shadow:0 12px 35px rgba(0,0,0,.35);z-index:50}
+.mut{color:#8da1bd}
+#sosForm .card{border-color:#30425c}
+#autoAll{padding:11px 17px}
+@media(max-width:1100px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+  header{position:relative;width:auto;inset:auto;padding:16px;gap:13px;border-right:0;border-bottom:1px solid var(--line)}
+  header h1{padding:3px 3px 13px}
+  nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  nav button{padding:10px;font-size:11px}
+  header:after{margin-top:0;padding:9px 4px 0}
+  main{margin:0;padding:22px 14px 35px}
+  .tab:before{font-size:22px}
+  .two{grid-template-columns:1fr}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .card{padding:14px;border-radius:12px;overflow-x:auto}
+  .stat{min-height:100px}.stat b{font-size:25px}
+  table{min-width:540px}
+  #map-canvas{min-height:390px}
+}
+@media(max-width:390px){.grid{grid-template-columns:1fr 1fr}.stat b{font-size:22px}}
+
+</style>
+</head>
+<body>
+<header>
+  <h1>🚨 Disaster Response Control</h1>
+  <nav id="nav">
+    <button data-t="dash" class="on">Admin Dashboard</button>
+    <button data-t="map">Disaster Map</button>
+    <button data-t="sos">SOS &amp; Triage</button>
+    <button data-t="disp">Dispatch &amp; Shelters</button>
+  </nav>
+</header>
+<main>
+
+<!-- ============ ADMIN DASHBOARD ============ -->
+<section id="dash" class="tab on">
+  <div class="grid" id="stats"></div>
+  <div class="two">
+    <div class="card"><h2>Top priority – waiting for help</h2><table id="topQ"></table></div>
+    <div class="card"><h2>Shelter occupancy</h2><div id="shBars"></div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Rescue teams</h2><table id="teamDash"></table></div>
+</section>
+
+<!-- ============ DISASTER MAP ============ -->
+<section id="map" class="tab">
+  <div class="legend">
+    <span><i class="dot" style="background:#dc2626"></i>Critical</span>
+    <span><i class="dot" style="background:#ea580c"></i>High</span>
+    <span><i class="dot" style="background:#ca8a04"></i>Medium</span>
+    <span><i class="dot" style="background:#16a34a"></i>Low</span>
+    <span><i class="dot" style="background:#6b7280"></i>Resolved</span>
+    <span><i class="dot" style="background:#3b82f6"></i>Rescue team</span>
+    <span><i class="dot" style="background:#a855f7"></i>Shelter</span>
+    <span>Click the map to set the SOS location.</span>
+  </div>
+  <div id="mapbox"></div>
+</section>
+
+<!-- ============ SOS + TRIAGE ============ -->
+<section id="sos" class="tab">
+  <div class="card" style="margin-bottom:14px">
+    <h2>Send an SOS request</h2>
+    <form id="sosForm">
+      <label>Your name<input name="name" placeholder="Optional"></label>
+      <label>Emergency type
+        <select name="type">
+          <option value="trapped">Trapped / collapsed</option>
+          <option value="medical">Medical emergency</option>
+          <option value="fire">Fire</option>
+          <option value="flood">Flood / water rising</option>
+          <option value="food">Food / water needed</option>
+          <option value="other">Other</option>
+        </select></label>
+      <label>People affected<input name="people" type="number" min="1" max="500" value="1" required></label>
+      <label>Latitude<input name="lat" id="lat" required placeholder="13.1147"></label>
+      <label>Longitude<input name="lng" id="lng" required placeholder="80.1018"></label>
+      <label class="chk"><input type="checkbox" name="injured" value="1"> Someone is injured</label>
+      <label class="chk"><input type="checkbox" name="vulnerable" value="1"> Elderly / child / disabled present</label>
+      <label class="full">Describe the situation<textarea name="desc" rows="2" maxlength="190"></textarea></label>
+      <div class="full row">
+        <button class="btn red" type="submit">Send SOS</button>
+        <button class="btn gray" type="button" id="geo">Use my location</button>
+        <span class="mut">Or click the Disaster Map to pick a point.</span>
+      </div>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Priority triage queue (most urgent first)</h2>
+    <table id="triage"></table>
+  </div>
+</section>
+
+<!-- ============ DISPATCH + SHELTERS ============ -->
+<section id="disp" class="tab">
+  <div class="row">
+    <button class="btn" id="autoAll">⚡ Auto-dispatch all pending (by priority)</button>
+    <button class="btn gray" id="reset">Reset demo data</button>
+  </div>
+  <div class="card" style="margin-bottom:14px"><h2>Incidents</h2><table id="dispTbl"></table></div>
+  <div class="two">
+    <div class="card"><h2>Rescue teams</h2><table id="teamTbl"></table></div>
+    <div class="card"><h2>Shelter allocation</h2><table id="shTbl"></table></div>
+  </div>
+</section>
+</main>
+<div id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const COL={CRITICAL:'#dc2626',HIGH:'#ea580c',MEDIUM:'#ca8a04',LOW:'#16a34a'};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S={incidents:[],teams:[],shelters:[]}, map, layer, pickMarker;
+
+/* ---------- tabs ---------- */
+$('#nav').onclick=e=>{
+  const t=e.target.dataset.t; if(!t) return;
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b===e.target));
+  document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id===t));
+  if(t==='map'&&map) setTimeout(()=>map.invalidateSize(),50);
+};
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3500)}
+
+/* ---------- api ---------- */
+async function post(url,data){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data||{})});
+  return r.json();
+}
+async function load(){
+  try{ S=await (await fetch('/api/state')).json(); render(); }catch(e){}
+}
+
+/* ---------- map ---------- */
+function initMap(){
+  const mb=document.createElement('div'); mb.id='map-canvas'; mb.style.cssText='height:600px;border-radius:12px;border:1px solid #334155';
+  $('#mapbox').appendChild(mb);
+  if(typeof L==='undefined'){ mb.innerHTML='<p style="padding:20px">Map library could not load (internet needed for map tiles).</p>'; return; }
+  map=L.map(mb).setView([13.05,80.2],11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+  layer=L.layerGroup().addTo(map);
+  map.on('click',e=>{
+    $('#lat').value=e.latlng.lat.toFixed(5); $('#lng').value=e.latlng.lng.toFixed(5);
+    if(pickMarker) map.removeLayer(pickMarker);
+    pickMarker=L.marker(e.latlng).addTo(map).bindPopup('SOS location set').openPopup();
+    toast('Location copied to the SOS form');
+  });
+}
+function drawMap(){
+  if(!map) return;
+  layer.clearLayers();
+  S.shelters.forEach(s=>L.circleMarker([s.lat,s.lng],{radius:9,color:'#a855f7',fillColor:'#a855f7',fillOpacity:.8})
+    .bindPopup(`<b>${esc(s.name)}</b><br>${s.occupied}/${s.capacity} occupied${s.medical?'<br>Medical support':''}`).addTo(layer));
+  S.teams.forEach(t=>L.circleMarker([t.lat,t.lng],{radius:8,color:'#3b82f6',fillColor:t.available?'#3b82f6':'#1e3a8a',fillOpacity:.9})
+    .bindPopup(`<b>${esc(t.name)}</b> (${esc(t.type)})<br>${t.available?'Available':'On mission #'+t.assigned}`).addTo(layer));
+  S.incidents.forEach(i=>{
+    const c=i.status==='RESOLVED'?'#6b7280':COL[i.level];
+    L.circleMarker([i.lat,i.lng],{radius:7+Math.min(i.people,10),color:c,fillColor:c,fillOpacity:.6})
+      .bindPopup(`<b>#${i.id} ${esc(i.type)}</b> – ${i.level} (${i.priority})<br>${esc(i.name)}, ${i.people} people<br>${esc(i.desc)}<br>Status: ${i.status}`).addTo(layer);
+    if(i.status==='DISPATCHED'){
+      const t=S.teams.find(x=>x.id===i.team); if(t) L.polyline([[t.lat,t.lng],[i.lat,i.lng]],{color:'#3b82f6',dashArray:'6 6',weight:2}).addTo(layer);
+    }
+  });
+}
+
+/* ---------- render ---------- */
+const lvl=i=>`<span class="tag ${i.level}">${i.level} ${i.priority}</span>`;
+const stat=i=>`<span class="tag st ${i.status}">${i.status}</span>`;
+function sorted(list){return [...list].sort((a,b)=>b.priority-a.priority)}
+function render(){
+  const I=S.incidents, pend=I.filter(i=>i.status==='PENDING'), disp=I.filter(i=>i.status==='DISPATCHED'), res=I.filter(i=>i.status==='RESOLVED');
+  const crit=pend.filter(i=>i.level==='CRITICAL').length;
+  const freeT=S.teams.filter(t=>t.available).length;
+  const cap=S.shelters.reduce((a,s)=>a+s.capacity,0), occ=S.shelters.reduce((a,s)=>a+s.occupied,0);
+  const people=I.filter(i=>i.status!=='RESOLVED').reduce((a,i)=>a+i.people,0);
+  $('#stats').innerHTML=[
+    ['Total SOS',I.length],['Pending',pend.length],['Critical waiting',crit],['In progress',disp.length],
+    ['Resolved',res.length],['Teams free',freeT+'/'+S.teams.length],['People at risk',people],
+    ['Shelter used',cap?Math.round(occ/cap*100)+'%':'0%']
+  ].map(([l,v])=>`<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join('');
+
+  const q=sorted(pend);
+  const qrows=q.slice(0,6).map(i=>`<tr><td>#${i.id}</td><td>${lvl(i)}</td><td>${esc(i.type)}</td><td>${i.people}</td><td>${i.ageMin}m</td></tr>`).join('')
+    ||'<tr><td class="mut">No pending requests 🎉</td></tr>';
+  $('#topQ').innerHTML='<tr><th>ID</th><th>Priority</th><th>Type</th><th>People</th><th>Waiting</th></tr>'+qrows;
+  $('#shBars').innerHTML=S.shelters.map(s=>{
+    const p=Math.round(s.occupied/s.capacity*100);
+    return `<div style="margin-bottom:12px"><div class="row" style="margin:0;justify-content:space-between"><span>${esc(s.name)}${s.medical?' 🏥':''}</span><span class="mut">${s.occupied}/${s.capacity}</span></div>
+      <div class="bar"><i style="width:${p}%;background:${p>85?'#dc2626':p>60?'#ca8a04':'#16a34a'}"></i></div></div>`}).join('');
+  const teamRows=S.teams.map(t=>`<tr><td>${esc(t.name)}</td><td>${esc(t.type)}</td><td>${t.available?'<span class="tag LOW">Available</span>':'<span class="tag st DISPATCHED">On mission #'+t.assigned+'</span>'}</td></tr>`).join('');
+  $('#teamDash').innerHTML='<tr><th>Team</th><th>Specialty</th><th>Status</th></tr>'+teamRows;
+
+  /* triage */
+  $('#triage').innerHTML='<tr><th>ID</th><th>Priority</th><th>Type</th><th>Name</th><th>People</th><th>Flags</th><th>Details</th><th>Status</th></tr>'+
+    sorted(I).map(i=>`<tr><td>#${i.id}</td><td>${lvl(i)}</td><td>${esc(i.type)}</td><td>${esc(i.name)}</td><td>${i.people}</td>
+      <td>${i.injured?'🩹 ':''}${i.vulnerable?'👵 ':''}</td><td>${esc(i.desc)}</td><td>${stat(i)}</td></tr>`).join('');
+
+  /* dispatch */
+  const tname=id=>{const t=S.teams.find(x=>x.id===id);return t?esc(t.name):'—'};
+  const sname=id=>{const s=S.shelters.find(x=>x.id===id);return s?esc(s.name):'—'};
+  $('#dispTbl').innerHTML='<tr><th>ID</th><th>Priority</th><th>Type</th><th>People</th><th>Team</th><th>ETA</th><th>Shelter</th><th>Status</th><th></th></tr>'+
+    sorted(I).map(i=>`<tr><td>#${i.id}</td><td>${lvl(i)}</td><td>${esc(i.type)}</td><td>${i.people}</td><td>${tname(i.team)}</td>
+      <td>${i.status==='DISPATCHED'?i.eta+' min':'—'}</td><td>${sname(i.shelter)}${i.sheltered?' ('+i.sheltered+')':''}</td><td>${stat(i)}</td>
+      <td>${i.status==='PENDING'?`<button class="btn sm" data-a="dispatch" data-id="${i.id}">Dispatch</button>`:
+            i.status==='DISPATCHED'?`<button class="btn sm green" data-a="resolve" data-id="${i.id}">Resolve</button>`:''}</td></tr>`).join('');
+  $('#teamTbl').innerHTML='<tr><th>Team</th><th>Type</th><th>Status</th></tr>'+teamRows;
+  $('#shTbl').innerHTML='<tr><th>Shelter</th><th>Occupancy</th><th>Free</th></tr>'+S.shelters.map(s=>{
+    const p=Math.round(s.occupied/s.capacity*100);
+    return `<tr><td>${esc(s.name)}${s.medical?' 🏥':''}</td><td><div class="bar"><i style="width:${p}%;background:${p>85?'#dc2626':p>60?'#ca8a04':'#16a34a'}"></i></div></td><td>${s.capacity-s.occupied}</td></tr>`}).join('');
+  drawMap();
+}
+
+/* ---------- actions ---------- */
+$('#dispTbl').onclick=async e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const r=await post('/api/'+b.dataset.a,{id:b.dataset.id});
+  toast(r.ok?'Done':(r.error||'Failed')); load();
+};
+$('#autoAll').onclick=async()=>{const r=await post('/api/dispatch_all');toast(r.dispatched+' incident(s) dispatched');load()};
+$('#reset').onclick=async()=>{await post('/api/reset');toast('Demo data reset');load()};
+$('#sosForm').onsubmit=async e=>{
+  e.preventDefault();
+  const fd=new FormData(e.target), d={};
+  for(const [k,v] of fd.entries()) d[k]=v;
+  d.injured=fd.has('injured')?1:0; d.vulnerable=fd.has('vulnerable')?1:0;
+  const r=await post('/api/sos',d);
+  if(r.ok){toast(`SOS #${r.id} received – triage level ${r.level} (${r.priority})`);e.target.reset();load()}
+  else toast(r.error||'Could not send SOS');
+};
+$('#geo').onclick=()=>{
+  if(!navigator.geolocation) return toast('Geolocation not supported');
+  navigator.geolocation.getCurrentPosition(p=>{$('#lat').value=p.coords.latitude.toFixed(5);$('#lng').value=p.coords.longitude.toFixed(5)},()=>toast('Location permission denied'));
+};
+
+initMap(); load(); setInterval(load,3000);
+</script>
+</body>
+</html>
